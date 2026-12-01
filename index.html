@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner Call Console</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb; --accent:#2f5bea; --ok:#0f8a5f; --bad:#c2372c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 24px; background:#111827; color:#fff; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:17px; } header small { color:#9ca3af; }
+  main { max-width:1180px; margin:0 auto; padding:20px 16px; display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0,1fr); } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; overflow-x:auto; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin:0 0 10px; font-size:15px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  input, select, textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  textarea { min-height:90px; font-family:ui-monospace, monospace; font-size:12px; }
+  .row { display:flex; gap:8px; align-items:end; flex-wrap:wrap; } .row > * { flex:1; min-width:120px; }
+  button { padding:7px 12px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.light { background:#fff; color:var(--ink); border-color:var(--line); }
+  button.danger { background:#fff; color:var(--bad); border-color:#f3c4bf; }
+  button:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:8px; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:11.5px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11.5px; background:#eef2ff; color:#3730a3; }
+  .pill.ended { background:#f3f4f6; color:#374151; } .pill.in_call, .pill.answered { background:#e7f6ef; color:var(--ok); }
+  .pill.failed, .pill.cancelled { background:#fdecea; color:var(--bad); }
+  .note { font-size:12px; color:var(--muted); margin-top:6px; }
+  .err { color:var(--bad); font-size:12.5px; margin-top:6px; white-space:pre-wrap; }
+  .ok { color:var(--ok); font-size:12.5px; margin-top:6px; }
+  code { font-family:ui-monospace, monospace; font-size:12px; background:#f3f4f6; padding:1px 4px; border-radius:4px; }
+  .events { max-height:420px; overflow:auto; font-family:ui-monospace, monospace; font-size:11.5px; }
+  .events div { border-bottom:1px solid var(--line); padding:6px 0; }
+  .live { margin-top:10px; padding:10px; border-radius:10px; background:#f0f5ff; border:1px solid #d6e2ff; }
+  .pair { display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:10px; }
+  button.real { background:#0f8a5f; border-color:#0f8a5f; }
+  button.test { background:#fff; color:#2f5bea; border-color:#2f5bea; }
+  button.light.active { background:#111827; color:#fff; border-color:#111827; }
+  .pill.test { background:#eef2ff; color:#3730a3; } .pill.real { background:#e7f6ef; color:var(--ok); }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Partner Call Console</h1><small>A white-label partner's own website, running calls through the white-label API</small></div>
+  <div id="keyInfo"><small>Checking the key…</small></div>
+</header>
+
+<main>
+  <section>
+    <h2>1. Companies</h2>
+    <div id="companies"></div>
+    <div class="row">
+      <div><label>New company name</label><input id="newCompany" placeholder="Name of the new company"></div>
+      <div style="flex:0"><button onclick="createCompany()">Create</button></div>
+    </div>
+    <div id="companyMsg"></div>
+    <label>Agents of the selected company (set up for you on the platform)</label>
+    <select id="agents"></select>
+  </section>
+
+  <section>
+    <h2>2. Call someone now</h2>
+    <div class="row">
+      <div><label>Number</label><input id="toNumber" value="+251900000009"></div>
+      <div><label>First name (a call detail)</label><input id="firstName" placeholder="Their first name"></div>
+    </div>
+    <div class="note"><b>Real call</b> dials the number through the company's connected number (section 7).
+      <b>Test call</b> dials nothing: <code>+251900000009</code> you answer here and talk to the real agent ·
+      <code>…01</code> answers and hangs up · <code>…02</code> busy · <code>…03</code> no answer · <code>…05</code> voicemail</div>
+    <div class="pair">
+      <button class="real" onclick="callNow(false)">Real call</button>
+      <button class="test" onclick="callNow(true)">Test call</button>
+    </div>
+    <div id="callMsg"></div>
+    <div id="liveCall"></div>
+  </section>
+
+  <section>
+    <h2>3. Schedule a call</h2>
+    <div class="row">
+      <div><label>Number</label><input id="schedNumber" value="+251900000001"></div>
+      <div><label>In how many minutes</label><input id="schedMinutes" type="number" value="1" min="1"></div>
+    </div>
+    <div class="row">
+      <div><label>Calling hours (optional, the person's time)</label><input id="schedWindow" placeholder="09:00-18:00"></div>
+      <div><label>Retry waits in minutes (optional)</label><input id="schedRetry" placeholder="e.g. 5, 30"></div>
+    </div>
+    <div class="pair">
+      <button class="real" onclick="schedule(false)">Schedule real call</button>
+      <button class="test" onclick="schedule(true)">Schedule test call</button>
+    </div>
+    <div id="schedMsg"></div>
+  </section>
+
+  <section>
+    <h2>4. Batch call</h2>
+    <div class="row">
+      <div><label>Name</label><input id="batchName" value="Test batch"></div>
+      <div><label>Calls at once</label><input id="batchConc" type="number" value="2" min="1"></div>
+    </div>
+    <label>People (number, first name), one per line</label>
+    <textarea id="batchPeople">+251900000001
++251900000002
++251900000003
++251900000005
++251900000008</textarea>
+    <div class="note">No start time and no calling hours: it starts calling at once, at any hour.</div>
+    <div class="pair">
+      <button class="real" onclick="createBatch(false)">Start real batch</button>
+      <button class="test" onclick="createBatch(true)">Start test batch</button>
+    </div>
+    <div id="batchMsg"></div>
+    <div id="batchView"></div>
+  </section>
+
+  <section class="wide">
+    <h2>5. Calls placed through the API <button class="light" style="float:right" onclick="loadCalls()">Refresh</button></h2>
+    <div id="calls"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Call history: every call, with recording, transcript and analysis
+      <button class="light" style="float:right" onclick="loadHistory()">Refresh</button></h2>
+    <div class="pair" style="max-width:420px">
+      <button id="tabReal" class="light active" onclick="pickHistory('real')">Real calls</button>
+      <button id="tabWeb" class="light" onclick="pickHistory('web_test')">Web test calls</button>
+    </div>
+    <div id="history"></div>
+    <div id="historyDetail"></div>
+  </section>
+
+  <section>
+    <h2>6. Incoming calls <button class="light" style="float:right" onclick="loadIncoming()">Refresh</button></h2>
+    <div id="incoming"></div>
+  </section>
+
+  <section>
+    <h2>7. Phone numbers <button class="light" style="float:right" onclick="loadNumbers()">Refresh</button></h2>
+    <div id="numbers"></div>
+    <h2 style="margin-top:14px">Connect a number</h2>
+    <div class="pair">
+      <button id="tabSip" class="light active" onclick="pickProvider('manual')">SIP trunk</button>
+      <button id="tabTwilio" class="light" onclick="pickProvider('twilio')">Twilio</button>
+    </div>
+    <div id="sipForm">
+      <label>Phone number</label><input id="sipPhone" placeholder="+251911234567">
+      <label>SIP termination address (from your provider)</label><input id="sipUri" placeholder="sip.your-provider.com">
+      <div class="row">
+        <div><label>SIP username</label><input id="sipUser" autocomplete="off"></div>
+        <div><label>SIP password</label><input id="sipPass" type="password" autocomplete="new-password"></div>
+      </div>
+    </div>
+    <div id="twilioForm" style="display:none">
+      <div class="row">
+        <div><label>Twilio Account SID</label><input id="twSid" placeholder="AC…" autocomplete="off"></div>
+        <div><label>Twilio Auth Token</label><input id="twToken" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="light" onclick="findTwilioNumbers()">Find my Twilio numbers</button>
+      </div>
+      <label>Number in that Twilio account</label>
+      <select id="twPhone"><option value="">Find your numbers first</option></select>
+      <div class="note">We set up the SIP trunk in your Twilio account, so the number can take and place calls.</div>
+    </div>
+    <div class="row">
+      <div><label>Agent that answers incoming calls</label><select id="inAgent"></select></div>
+      <div><label>Agent that places outbound calls</label><select id="outAgent"></select></div>
+    </div>
+    <div class="row" style="margin-top:8px"><button onclick="connectNumber()">Connect number</button></div>
+    <div id="numberMsg"></div>
+  </section>
+
+  <section class="wide">
+    <h2>8. Events from the webhook (signed) <button class="light" style="float:right" onclick="loadEvents()">Refresh</button></h2>
+    <div id="events" class="events"></div>
+  </section>
+</main>
+
+<script>
+let INFO = null, COMPANY = null, CALL_SCRIPT_LOADED = false, LIVE = null, BATCH = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = (s) => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
+const t = (iso) => iso ? new Date(iso).toLocaleTimeString() : "";
+
+async function api(method, path, body) {
+  const res = await fetch("/api" + path, { method, headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+  return data;
+}
+const C = () => `/companies/${COMPANY}`;
+const show = (id, text, ok) => { $(id).innerHTML = text ? `<div class="${ok ? "ok" : "err"}">${esc(text)}</div>` : ""; };
+
+async function init() {
+  INFO = await (await fetch("/info")).json();
+  COMPANY = INFO.company_id;
+  try {
+    const a = await api("GET", "/access");
+    $("keyInfo").innerHTML = `<small>Key <b>${esc(a.key_name)}</b> · ${a.access.map((x) => esc(x.label)).join(", ")}</small>`;
+  } catch (e) { $("keyInfo").innerHTML = `<small style="color:#fca5a5">${esc(e.message)}</small>`; }
+  await loadCompanies();
+  loadEvents(); setInterval(loadEvents, 3000);
+  setInterval(() => { loadCalls(); if (BATCH) loadBatch(); }, 4000);
+}
+
+async function loadCompanies() {
+  const r = await api("GET", "/companies");
+  $("companies").innerHTML = `<table><tr><th></th><th>Company</th><th>Outbound</th><th>Id</th></tr>` +
+    r.data.map((c) => `<tr><td><input type="radio" name="co" ${c.id === COMPANY ? "checked" : ""}
+      onchange="pickCompany('${c.id}')"></td><td>${esc(c.name)}</td><td>${c.outbound_calls_enabled ? "on" : "off"}</td>
+      <td><code>${esc(c.id)}</code></td></tr>`).join("") + `</table>`;
+  await pickCompany(COMPANY);
+}
+
+async function pickCompany(id) {
+  COMPANY = id;
+  try {
+    const r = await api("GET", `${C()}/agents`);
+    const options = r.data.map((a) => `<option value="${a.id}">${esc(a.name)}${a.online ? "" : " (offline)"}</option>`).join("");
+    $("agents").innerHTML = r.data.length ? options : `<option value="">No agents in this company yet</option>`;
+    $("inAgent").innerHTML = `<option value="">None</option>` + options;
+    $("outAgent").innerHTML = `<option value="">None</option>` + options;
+    if (r.data.length) { $("inAgent").value = r.data[0].id; $("outAgent").value = r.data[0].id; }
+  } catch (e) { $("agents").innerHTML = `<option>${esc(e.message)}</option>`; }
+  loadCalls(); loadIncoming(); loadNumbers(); loadHistory();
+}
+
+let HISTORY = "real";
+function pickHistory(kind) {
+  HISTORY = kind;
+  $("tabReal").classList.toggle("active", kind === "real");
+  $("tabWeb").classList.toggle("active", kind === "web_test");
+  $("historyDetail").innerHTML = "";
+  loadHistory();
+}
+
+async function loadHistory() {
+  try {
+    const r = await api("GET", `${C()}/call-logs?type=${HISTORY}&limit=25`);
+    $("history").innerHTML = r.data.length ? `<div class="note">${r.total} call(s)</div><table><tr><th>When</th><th>Direction</th>
+      <th>Number</th><th>Agent</th><th>Status</th><th>Outcome</th><th>Seconds</th><th>Recording</th><th>Analysis</th><th></th></tr>` +
+      r.data.map((c) => `<tr><td>${c.started_at ? new Date(c.started_at).toLocaleString() : ""}</td><td>${esc(c.direction)}</td>
+        <td>${esc(c.to_number || c.from_number || "")}</td><td>${esc(c.agent_name || "")}</td><td>${pill(c.status)}</td>
+        <td>${esc(c.outcome || "")}</td><td>${c.duration_seconds ?? ""}</td><td>${c.has_recording ? "yes" : ""}</td>
+        <td>${esc(c.analysis_status || "")}</td><td><button class="light" onclick="openCall('${c.id}')">Open</button></td></tr>`).join("") + `</table>`
+      : `<div class="note">No ${HISTORY === "real" ? "real" : "web test"} calls yet.</div>`;
+  } catch (e) { $("history").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function answerText(v) {
+  if (v === null || v === undefined || v === "") return "—";
+  if (Array.isArray(v)) return v.map(answerText).join(", ");
+  if (typeof v === "object") return v.value ?? v.label ?? JSON.stringify(v);
+  return String(v);
+}
+
+async function openCall(id) {
+  $("historyDetail").innerHTML = `<div class="note">Loading…</div>`;
+  try {
+    const c = await api("GET", `${C()}/call-logs/${id}`);
+    const a = c.analysis;
+    $("historyDetail").innerHTML = `<div class="live">
+      <b>${esc(c.type === "real" ? "Real call" : "Web test call")}</b> · ${esc(c.direction)} · ${esc(c.to_number || c.from_number || "")}
+      · ${esc(c.agent_name || "")} · ${pill(c.status)} ${c.duration_seconds != null ? "· " + c.duration_seconds + " s" : ""}
+      ${c.recording_url ? `<div style="margin-top:8px"><audio controls src="${esc(c.recording_url)}" style="width:100%"></audio></div>`
+        : `<div class="note">No recording.</div>`}
+      <div class="row" style="align-items:start; margin-top:8px">
+        <div><h2 style="margin-top:6px">Transcript</h2>${c.transcript.length
+          ? c.transcript.map((t) => `<div><b>${esc(t.speaker)}:</b> ${esc(t.text)}</div>`).join("") : `<div class="note">No transcript.</div>`}</div>
+        <div><h2 style="margin-top:6px">Analysis${a && a.form_name ? " · " + esc(a.form_name) : ""}</h2>${a
+          ? (a.answers.length ? `<table>${a.answers.map((x) => `<tr><th>${esc(x.label)}</th><td>${esc(answerText(x.value))}</td></tr>`).join("")}</table>`
+            : `<div class="note">${esc(a.status)}</div>`)
+          : `<div class="note">This call wasn't analysed.</div>`}</div>
+      </div></div>`;
+  } catch (e) { $("historyDetail").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+async function createCompany() {
+  try {
+    const c = await api("POST", "/companies", { name: $("newCompany").value });
+    show("companyMsg", `Created ${c.name}.`, true); $("newCompany").value = "";
+    await loadCompanies();
+  } catch (e) { show("companyMsg", e.message); }
+}
+
+async function callNow(test) {
+  show("callMsg", "");
+  try {
+    const call = await api("POST", `${C()}/calls`, { to_number: $("toNumber").value, agent_id: $("agents").value || undefined,
+      test, variables: { first_name: $("firstName").value }, metadata: { from: "partner test site" } });
+    LIVE = { id: call.id, joined: null };
+    show("callMsg", `${test ? "Test" : "Real"} call ${call.id} placed: ${call.status}.`, true);
+    pollLive();
+  } catch (e) { show("callMsg", e.message); }
+}
+
+async function pollLive() {
+  if (!LIVE) return;
+  try {
+    const call = await api("GET", `${C()}/calls/${LIVE.id}`);
+    const browser = call.test && call.to_number && call.to_number.endsWith("09");
+    let html = `<div class="live">${pill(call.test ? "test" : "real")} <b>${esc(call.to_number)}</b> ${pill(call.status)}
+      ${call.outcome ? " · outcome " + pill(call.outcome) : ""}
+      ${call.duration_seconds != null ? " · " + call.duration_seconds + " s" : ""}<div class="row" style="margin-top:8px">`;
+    if (call.status === "dialing" && browser && !LIVE.joined) html += `<button onclick="answer()">Answer in this browser</button>`;
+    if (call.status === "dialing" || call.status === "in_call")
+      html += `<button class="danger" onclick="hangUp()">Hang up</button>`;
+    html += `</div>`;
+    if (call.status === "in_call") html += `<div class="row"><div><label>Transfer to a person's phone</label>
+      <input id="xferTo" placeholder="+2519..."></div><div style="flex:0"><button class="light" onclick="transfer()">Transfer</button></div></div>`;
+    if (call.results && call.results.transcript && call.results.transcript.length)
+      html += `<div class="note">${call.results.transcript.map((x) => `<div><b>${esc(x.speaker)}:</b> ${esc(x.text)}</div>`).join("")}</div>`;
+    html += `</div>`;
+    $("liveCall").innerHTML = html;
+    if (call.status === "ended" || call.status === "cancelled" || call.status === "failed") {
+      if (LIVE.joined) { LIVE.joined.hangUp(); LIVE.joined = null; }
+      setTimeout(() => api("GET", `${C()}/calls/${LIVE.id}`).then((c) => {
+        if (c.results && c.results.transcript) pollLiveOnce(c); }), 5000);
+      return;
+    }
+  } catch (e) { show("callMsg", e.message); }
+  setTimeout(pollLive, 1500);
+}
+function pollLiveOnce(c) {
+  if (c.results && c.results.transcript && c.results.transcript.length)
+    $("liveCall").insertAdjacentHTML("beforeend", `<div class="note">${c.results.transcript.map((x) =>
+      `<div><b>${esc(x.speaker)}:</b> ${esc(x.text)}</div>`).join("")}</div>`);
+}
+
+function loadCallScript() {
+  if (CALL_SCRIPT_LOADED) return Promise.resolve();
+  return new Promise((ok, bad) => {
+    const s = document.createElement("script");
+    s.src = INFO.api_base + "/web-call.js";
+    s.onload = () => { CALL_SCRIPT_LOADED = true; ok(); };
+    s.onerror = () => bad(new Error("The call script didn't load."));
+    document.head.appendChild(s);
+  });
+}
+
+async function answer() {
+  try {
+    await loadCallScript();
+    const pass = await api("POST", `${C()}/calls/${LIVE.id}/test/join`);
+    LIVE.joined = await window.LucyWebCall.start({
+      serverUrl: pass.server_url, callToken: pass.call_token, attributes: { "sip.callStatus": "active" },
+      onEnded: (why) => show("callMsg", "Browser line closed: " + why, true),
+    });
+    await api("POST", `${C()}/calls/${LIVE.id}/test/answer`);
+    show("callMsg", "Answered. Talk to the agent.", true);
+  } catch (e) { show("callMsg", e.message); }
+}
+
+async function hangUp() {
+  try {
+    if (LIVE && LIVE.joined) { LIVE.joined.hangUp(); LIVE.joined = null; }
+    await api("POST", `${C()}/calls/${LIVE.id}/cancel`);
+  } catch (e) { show("callMsg", e.message); }
+}
+
+async function transfer() {
+  try {
+    const r = await api("POST", `${C()}/calls/${LIVE.id}/transfer`, { to_number: $("xferTo").value });
+    show("callMsg", "Transfer " + r.transfer.status, true);
+  } catch (e) { show("callMsg", e.message); }
+}
+
+async function schedule(test) {
+  try {
+    const at = new Date(Date.now() + Number($("schedMinutes").value || 1) * 60000).toISOString();
+    const body = { to_number: $("schedNumber").value, scheduled_at: at, agent_id: $("agents").value || undefined, test };
+    const win = $("schedWindow").value.trim();
+    if (win) { const [start, end] = win.split("-").map((x) => x.trim()); body.calling_window = { start, end }; }
+    const retry = $("schedRetry").value.split(",").map((x) => parseInt(x)).filter((x) => x > 0);
+    if (retry.length) body.retry = { gaps_minutes: retry };
+    const call = await api("POST", `${C()}/calls`, body);
+    show("schedMsg", `${test ? "Test" : "Real"} call ${call.id} scheduled: ${call.status}, next try ${t(call.next_attempt_at)}.`, true);
+    loadCalls();
+  } catch (e) { show("schedMsg", e.message); }
+}
+
+async function createBatch(test) {
+  try {
+    const contacts = $("batchPeople").value.split("\n").map((l) => l.split(",").map((x) => x.trim()))
+      .filter((p) => p[0]).map((p) => ({ phone_number: p[0], first_name: p[1] || "" }));
+    const b = await api("POST", `${C()}/batch-calls`, { name: $("batchName").value, agent_id: $("agents").value || undefined,
+      concurrency: Number($("batchConc").value || 1), contacts, test });
+    BATCH = b.id;
+    show("batchMsg", `${test ? "Test" : "Real"} batch ${b.id}: ${b.status}, ${b.contacts_added.added} people added.`, true);
+    loadBatch();
+  } catch (e) { show("batchMsg", e.message); }
+}
+
+async function loadBatch() {
+  try {
+    const b = await api("GET", `${C()}/batch-calls/${BATCH}`);
+    const people = await api("GET", `${C()}/batch-calls/${BATCH}/contacts`);
+    $("batchView").innerHTML = `<div class="note">Status ${pill(b.status)} · finished ${b.stats.finished}/${b.stats.contacts}
+      · reached ${b.stats.reached} · not reached ${b.stats.not_reached}</div>
+      <table><tr><th>Number</th><th>Name</th><th>Status</th><th>Result</th><th>Last outcome</th><th>Tries</th></tr>` +
+      people.data.map((p) => `<tr><td>${esc(p.phone_number)}</td><td>${esc(p.name)}</td><td>${pill(p.status)}</td>
+        <td>${esc(p.result || "")}</td><td>${esc(p.last_outcome || "")}</td><td>${p.attempts}</td></tr>`).join("") + `</table>`;
+  } catch (e) { $("batchView").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+async function loadCalls() {
+  try {
+    const r = await api("GET", `${C()}/calls?limit=15`);
+    $("calls").innerHTML = r.data.length ? `<table><tr><th>Id</th><th>Kind</th><th>Number</th><th>Status</th><th>Outcome</th>
+      <th>Scheduled</th><th>Next try</th><th>Tries</th><th>Answered</th><th>Ended</th><th></th></tr>` +
+      r.data.map((c) => `<tr><td><code>${esc(c.id.slice(-6))}</code></td><td>${pill(c.test ? "test" : "real")}</td>
+        <td>${esc(c.to_number)}</td><td>${pill(c.status)}</td>
+        <td>${esc(c.outcome || "")}</td><td>${t(c.scheduled_at)}</td><td>${t(c.next_attempt_at)}</td><td>${c.attempts}</td>
+        <td>${t(c.answered_at)}</td><td>${t(c.ended_at)}</td>
+        <td>${["scheduled", "dialing", "in_call", "paused"].includes(c.status)
+          ? `<button class="danger" onclick="cancelCall('${c.id}')">Cancel</button>` : ""}</td></tr>`).join("") + `</table>`
+      : `<div class="note">No calls yet.</div>`;
+  } catch (e) { $("calls").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function cancelCall(id) { try { await api("POST", `${C()}/calls/${id}/cancel`); loadCalls(); } catch (e) { alert(e.message); } }
+
+async function loadIncoming() {
+  try {
+    const r = await api("GET", `${C()}/incoming-calls?limit=10`);
+    $("incoming").innerHTML = r.data.length ? `<table><tr><th>From</th><th>Status</th><th>Started</th><th>Seconds</th></tr>` +
+      r.data.map((c) => `<tr><td>${esc(c.from_number)}</td><td>${pill(c.status)}</td><td>${t(c.started_at)}</td>
+        <td>${c.duration_seconds ?? ""}</td></tr>`).join("") + `</table>` : `<div class="note">No incoming calls yet.</div>`;
+  } catch (e) { $("incoming").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+async function loadNumbers() {
+  try {
+    const r = await api("GET", `${C()}/numbers`);
+    $("numbers").innerHTML = r.data.length ? `<table><tr><th>Number</th><th>Via</th><th>Answers</th><th>Calls out</th><th>Can call</th><th></th></tr>` +
+      r.data.map((n) => `<tr><td>${esc(n.phone_number)}</td><td>${esc(n.provider)}</td>
+        <td><code>${esc((n.inbound_agent_id || "").slice(-6))}</code></td><td><code>${esc((n.outbound_agent_id || "").slice(-6))}</code></td>
+        <td>${n.can_place_calls ? "yes" : "no"}</td>
+        <td><button class="danger" onclick="deleteNumber('${n.id}')">Remove</button></td></tr>`).join("") + `</table>`
+      : `<div class="note">No numbers connected yet. Real calls need one; test calls don't.</div>`;
+  } catch (e) { $("numbers").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+let PROVIDER = "manual";
+function pickProvider(p) {
+  PROVIDER = p;
+  $("sipForm").style.display = p === "manual" ? "" : "none";
+  $("twilioForm").style.display = p === "twilio" ? "" : "none";
+  $("tabSip").classList.toggle("active", p === "manual");
+  $("tabTwilio").classList.toggle("active", p === "twilio");
+}
+
+async function findTwilioNumbers() {
+  show("numberMsg", "");
+  try {
+    const r = await api("POST", `${C()}/twilio-numbers`, { account_sid: $("twSid").value, auth_token: $("twToken").value });
+    $("twPhone").innerHTML = r.data.length
+      ? r.data.map((n) => `<option value="${esc(n.phone_number)}">${esc(n.phone_number)} ${esc(n.name)}</option>`).join("")
+      : `<option value="">No numbers in this Twilio account</option>`;
+    show("numberMsg", `${r.data.length} number(s) found.`, true);
+  } catch (e) { show("numberMsg", e.message); }
+}
+
+async function connectNumber() {
+  show("numberMsg", "Connecting…", true);
+  const agents = { inbound_agent_id: $("inAgent").value || null, outbound_agent_id: $("outAgent").value || null,
+                   confirm_offline: true };
+  const body = PROVIDER === "twilio"
+    ? { provider: "twilio", phone_number: $("twPhone").value,
+        twilio: { account_sid: $("twSid").value, auth_token: $("twToken").value }, ...agents }
+    : { provider: "manual", phone_number: $("sipPhone").value,
+        sip: { termination_uri: $("sipUri").value, username: $("sipUser").value, password: $("sipPass").value }, ...agents };
+  try {
+    const n = await api("POST", `${C()}/numbers`, body);
+    show("numberMsg", `Connected ${n.phone_number}${n.can_place_calls ? ": it can take and place calls." : ": it can take calls (add SIP login details to place them)."}`, true);
+    $("sipPass").value = ""; $("twToken").value = "";
+    loadNumbers();
+  } catch (e) { show("numberMsg", e.message); }
+}
+
+async function deleteNumber(id) {
+  if (!confirm("Remove this number from the company?")) return;
+  try { await api("DELETE", `${C()}/numbers/${id}`); loadNumbers(); } catch (e) { alert(e.message); }
+}
+
+async function loadEvents() {
+  const list = await (await fetch("/events")).json();
+  $("events").innerHTML = list.length ? list.map((e) => `<div>${esc(e.received_at)} ${e.signature_ok ? "✔" : "✘ bad signature"}
+    <b>${esc(e.type)}</b> ${esc(JSON.stringify(e.data))}</div>`).join("") : `<div class="note">No events yet.</div>`;
+}
+
+init();
+</script>
+</body>
+</html>
