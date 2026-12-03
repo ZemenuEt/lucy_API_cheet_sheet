@@ -141,6 +141,21 @@
   <section>
     <h2>7. Phone numbers <button class="light" style="float:right" onclick="loadNumbers()">Refresh</button></h2>
     <div id="numbers"></div>
+    <h2 style="margin-top:14px">Ring my team first</h2>
+    <div class="note">Incoming calls to the number ring the company's team in their dashboard first.
+      If nobody picks up in time, the agent answers.</div>
+    <div class="row">
+      <div><label>Number</label><select id="ringNumber" onchange="fillRing()"><option value="">No numbers yet</option></select></div>
+      <div><label>Ring the team for (seconds, 2-60)</label><input id="ringSeconds" type="number" min="2" max="60" placeholder="6"></div>
+    </div>
+    <div class="row" style="margin-top:8px; align-items:center">
+      <label style="display:flex; gap:6px; align-items:center; margin:0; font-size:13px; color:var(--ink)">
+        <input id="ringOn" type="checkbox" style="width:auto"> Ring my team first</label>
+      <label style="display:flex; gap:6px; align-items:center; margin:0; font-size:13px; color:var(--ink)">
+        <input id="ringAnalyze" type="checkbox" style="width:auto" checked> Analyze team calls</label>
+      <div style="flex:0"><button onclick="saveRing()">Save</button></div>
+    </div>
+    <div id="ringMsg"></div>
     <h2 style="margin-top:14px">Connect a number</h2>
     <div class="pair">
       <button id="tabSip" class="light active" onclick="pickProvider('manual')">SIP trunk</button>
@@ -434,16 +449,48 @@ async function loadIncoming() {
   } catch (e) { $("incoming").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
+let NUMBERS = [];
 async function loadNumbers() {
   try {
     const r = await api("GET", `${C()}/numbers`);
-    $("numbers").innerHTML = r.data.length ? `<table><tr><th>Number</th><th>Via</th><th>Answers</th><th>Calls out</th><th>Can call</th><th></th></tr>` +
+    NUMBERS = r.data;
+    $("numbers").innerHTML = r.data.length ? `<table><tr><th>Number</th><th>Via</th><th>Answers</th><th>Calls out</th><th>Can call</th><th>Team first</th><th></th></tr>` +
       r.data.map((n) => `<tr><td>${esc(n.phone_number)}</td><td>${esc(n.provider)}</td>
         <td><code>${esc((n.inbound_agent_id || "").slice(-6))}</code></td><td><code>${esc((n.outbound_agent_id || "").slice(-6))}</code></td>
         <td>${n.can_place_calls ? "yes" : "no"}</td>
+        <td>${n.ring_team_first ? `on · ${esc(n.ring_seconds)} s` : "off"}</td>
         <td><button class="danger" onclick="deleteNumber('${n.id}')">Remove</button></td></tr>`).join("") + `</table>`
       : `<div class="note">No numbers connected yet. Real calls need one; test calls don't.</div>`;
+    const keep = $("ringNumber").value;
+    $("ringNumber").innerHTML = r.data.length
+      ? r.data.map((n) => `<option value="${esc(n.id)}">${esc(n.phone_number)}</option>`).join("")
+      : `<option value="">No numbers yet</option>`;
+    if (r.data.some((n) => n.id === keep)) $("ringNumber").value = keep;
+    fillRing();
   } catch (e) { $("numbers").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function fillRing() {
+  const n = NUMBERS.find((x) => x.id === $("ringNumber").value);
+  $("ringOn").checked = !!(n && n.ring_team_first);
+  $("ringSeconds").value = n && n.ring_seconds != null ? n.ring_seconds : "";
+  $("ringAnalyze").checked = !n || n.analyze_team_calls !== false;
+}
+
+async function saveRing() {
+  const id = $("ringNumber").value;
+  if (!id) return show("ringMsg", "Connect a number first.");
+  const body = { ring_team_first: $("ringOn").checked, analyze_team_calls: $("ringAnalyze").checked };
+  const seconds = $("ringSeconds").value.trim();
+  if (seconds) body.ring_seconds = Number(seconds);
+  show("ringMsg", "Saving…", true);
+  try {
+    const n = await api("PATCH", `${C()}/numbers/${id}`, body);
+    show("ringMsg", n.ring_team_first
+      ? `${n.phone_number}: rings your team for ${n.ring_seconds} s, then the agent answers.`
+      : `${n.phone_number}: the agent answers at once.`, true);
+    await loadNumbers();
+  } catch (e) { show("ringMsg", e.message); }
 }
 
 let PROVIDER = "manual";
